@@ -1,0 +1,140 @@
+Estructura para la Presentación del Proyecto
+==================================================
+
+1. PORTADA
+--------------------------------------------------
+- Universidad: Universidad Francisco Gavidia
+- Facultad: Facultad Ingeniería y Sistemas
+- Materia: Desarrollo de la Lógica de Programación
+- Docente: Ing. Silvia Rico de Serrano
+- Proyecto: To-Do List
+- Integrantes: 
+  * Mario Enrique Argote Martinez
+  * Anthony Matthew Abentajado Rubio
+  * Carl David Ortiz Velasquez
+  * Vladimir Alexander López Martínez
+
+==================================================
+
+2. DEFINICIÓN DEL PROBLEMA
+--------------------------------------------------
+El problema REAL que resuelve el sistema:
+- Dificultad para mantener un seguimiento organizado de las actividades diarias.
+- Falta de un sistema rápido para priorizar tareas (ej. marcarlas como favoritas o agruparlas por listas).
+- Necesidad de dividir tareas complejas en pasos más pequeños (subtareas).
+- Riesgo de perder información de tareas si no se tiene un registro persistente.
+
+ENTRADAS Y SALIDAS
+| Entradas (Datos requeridos) | Salidas (Resultados esperados) |
+|-----------------------------|--------------------------------|
+| Título, descripción y fecha de la tarea | Lista visual de tareas organizadas |
+| Creación de nueva lista (nombre) | Filtro de tareas por la categoría creada |
+| Clic en botón "Completar" o "Favorito" | Actualización visual del estado de la tarea |
+
+==================================================
+
+3. PROPUESTA DE SOLUCIÓN
+--------------------------------------------------
+Explicación del sistema:
+- Es una aplicación web desarrollada con el framework Flask (Python).
+- Utiliza un enfoque basado en rutas (URLs) para ejecutar funciones específicas (agregar, borrar, listar).
+- La persistencia de datos se maneja guardando la información en formato JSON (tareas.json), permitiendo almacenar las tareas de forma local sin base de datos compleja.
+
+PSEUDOCÓDIGO PRINCIPAL (FLUJO DE CREACIÓN DE TAREA)
+--------------------------------------------------
+INICIO
+  Recibir "titulo", "descripcion", "lista"
+  SI titulo está vacío ENTONCES
+    Mostrar error "El título no puede estar vacío"
+    Retornar
+  FIN SI
+  
+  Leer datos guardados desde "tareas.json"
+  Calcular nuevo ID para la tarea
+  Crear objeto tarea con "titulo", estado "completada"=Falso
+  
+  Agregar nueva tarea a la lista de datos
+  Guardar datos en "tareas.json"
+  Redirigir a la vista de inicio
+FIN
+
+FLUJO GENERAL DEL SISTEMA
+--------------------------------------------------
+- Inicio: El usuario ingresa a la aplicación desde su navegador.
+- Entrada de usuario: Rellena un formulario para crear una tarea, o hace clic en un botón.
+- Procesamiento: Python/Flask recibe los datos, valida la información, lee el archivo JSON, actualiza los datos y los guarda.
+- Respuesta: Flask renderiza una plantilla HTML (Jinja2) y muestra los datos actualizados al usuario.
+
+==================================================
+
+4. ESTRUCTURAS DE CONTROL
+--------------------------------------------------
+Condicionales (if / else):
+- Validaciones: Se usan para comprobar si el título está vacío (ej. if titulo == '').
+- Estados: Para alternar si una tarea está completada o es favorita (if tarea['completada'] == True ...).
+- Ordenamiento: Para comparar fechas o IDs y decidir si intercambiar elementos en el Bubble Sort.
+
+Bucles (for / while):
+- Listar Tareas: Ciclo "for" para recorrer la lista de tareas leídas del JSON y pasarlas al HTML.
+- Búsqueda: Bucle "while" (ej. en obtener_tarea_por_id) para recorrer el arreglo hasta encontrar el ID solicitado.
+- Ordenamiento: Ciclos anidados (for dentro de for) en el algoritmo Bubble Sort para ordenar las tareas por título o fecha.
+
+Estructuras de datos:
+- Diccionarios ({}): Usados para estructurar y agrupar los datos de cada tarea (id, titulo, completada).
+- Listas / Arreglos ([]): Se utilizan para almacenar múltiples tareas y para manejar las "subtareas" dentro de una tarea principal.
+
+==================================================
+
+5. VALIDACIONES Y ERRORES
+--------------------------------------------------
+Qué valida el sistema:
+- Datos vacíos: Bloquea la creación de tareas o listas si el nombre o título se envían en blanco.
+- Existencia de datos: Verifica si una tarea existe por su ID antes de intentar editarla o borrarla.
+- Duplicidad: Impide crear una lista si ya existe otra con el mismo nombre.
+
+Cómo evita errores:
+- Manejo de excepciones (try/except): Al abrir o leer el archivo tareas.json. Si el archivo está corrupto, inicia el sistema con listas vacías en lugar de fallar (crash).
+- Inicialización segura: Si un diccionario de tarea antiguo no tiene un campo reciente (como "fecha_limite"), el sistema lo crea automáticamente con valor por defecto.
+
+==================================================
+
+6. DEMOSTRACIÓN DEL SISTEMA
+--------------------------------------------------
+En ejecución real:
+El sistema arranca un servidor local (localhost:5000) y se navega a través del explorador. El usuario interactúa con botones y formularios intuitivos.
+
+-Inicio (Vista general con el menú lateral de listas y barra de agregar tarea rápida) 
+
+-Agregar/Editar tarea (Formulario detallado mostrando título, descripción y fecha límite) 
+
+-Lista de tareas completadas o marcadas como favoritas 
+
+==================================================
+
+7. CONCLUSIONES
+--------------------------------------------------
+Dificultades (Problemas reales del desarrollo):
+- Manejo de archivos JSON directamente sin una base de datos robusta requirió crear mucha lógica manual (ej. calcular IDs).
+- Lidiar con fechas (strings vs objetos) y asegurar que el ordenamiento no fallara por valores nulos.
+
+Soluciones (Cómo se resolvieron):
+- Se estandarizó el guardado asignando valores por defecto (ej. fecha de completado nula en lugar de omitir la llave).
+- Se implementaron métodos propios para limpiar y migrar llaves viejas de diccionarios al cargar los datos.
+
+Mejoras futuras:
+- Implementar una base de datos real (SQLite o PostgreSQL).
+- Agregar autenticación de usuarios (login) para que cada usuario tenga su propia lista privada.
+
+==================================================
+
+8. ANEXOS: ENTORNO GRÁFICO
+--------------------------------------------------
+Explicación del Entorno Gráfico:
+La interfaz de usuario del sistema (Front-end) fue diseñada para ser limpia, interactiva y fácil de usar, utilizando las siguientes tecnologías:
+
+- HTML5 y Jinja2 (Motor de plantillas de Flask):
+  Se usaron plantillas HTML (como index.html y task_detail.html) para estructurar el contenido de las páginas. Jinja2 permitió incrustar código Python directamente en el HTML, como ciclos para mostrar múltiples tareas y condicionales para mostrar distintos estilos dependiendo de si una tarea está completada o marcada como favorita.
+
+- CSS (Hojas de Estilo en Cascada):
+  El diseño visual, incluyendo los colores, márgenes, tipografías y el estilo de los botones (como el aspecto "redondeado" o el menú lateral), está controlado por el archivo style.css, logrando que el entorno gráfico se vea profesional y organizado.
+

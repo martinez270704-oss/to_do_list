@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Detalle tarea</title>
+    <link rel="stylesheet" href="/static/style.css">
+  </head>
+  <body>
+    <header class="top">
+      <!-- Calculo la URL de 'volver' para no perder el contexto de la lista donde estaba -->
+      {% set back_url = request.referrer if request.referrer and request.host_url in request.referrer and ('/tarea/' ~ task.id) not in request.referrer else '/?lista=' ~ (task.lista or 'Mis tareas') %}
+      <div class="detail-header">
+        <a href="{{ back_url }}" class="back">←</a>
+        <h1>Detalles</h1>
+        <div class="header-actions detail-actions">
+          <form action="/favorito/{{ task.id }}" method="post" style="display:inline">
+            <button class="icon-btn">{% if task.favorito %}★{% else %}☆{% endif %}</button>
+          </form>
+          <!-- Gatilla el modal de borrar -->
+          <button type="button" class="icon-btn danger" id="openDeleteTaskModal" title="Borrar tarea">🗑</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="content-area">
+      <!-- Formulario principal para editar los datos de la tarea -->
+      <form action="/tarea/{{ task.id }}/editar" method="post" class="detail-form">
+        <label>Lista</label>
+        <select name="lista">
+          <option value="">Mis tareas</option>
+          {% for l in listas %}
+            <option value="{{ l }}" {% if task.lista==l %}selected{% endif %}>{{ l }}</option>
+          {% endfor %}
+        </select>
+
+        <label>Título</label>
+        <input type="text" name="titulo" value="{{ task.titulo }}" required maxlength="200">
+
+        <label>Descripción</label>
+        <textarea name="descripcion">{{ task.descripcion }}</textarea>
+
+        <label>Fecha límite</label>
+        <input type="datetime-local" name="fecha_limite" value="{{ task.fecha_limite or '' }}">
+
+        <label>Fecha propuesta</label>
+        <input type="datetime-local" name="propuesta" value="{{ task.propuesta or '' }}">
+
+        <button type="submit" class="btn primary">Guardar cambios</button>
+      </form>
+
+      <!-- Panel de subtareas -->
+      <section class="subtasks">
+        <h3>Subtareas</h3>
+        <ul>
+          {% if not task.subtareas %}
+            <li class="muted">No hay subtareas aún. Agrega la primera abajo.</li>
+          {% else %}
+            {% for s in task.subtareas %}
+              <li class="subtask-item" data-id="{{ s.id }}">
+                <form action="/tarea/{{ task.id }}/subtarea/{{ s.id }}/cambiar" method="post">
+                  <button class="circle-btn small" title="Cambiar estado">{% if s.completada %}✓{% else %}○{% endif %}</button>
+                </form>
+                <div class="subtask-content">
+                  <input class="subtask-input {% if s.completada %}completed{% endif %}" type="text" value="{{ s.titulo }}" readonly>
+                </div>
+                <form action="/tarea/{{ task.id }}/subtarea/{{ s.id }}/borrar" method="post">
+                  <button class="icon-btn small danger" title="Borrar subtarea">✕</button>
+                </form>
+              </li>
+            {% endfor %}
+          {% endif %}
+        </ul>
+        <form action="/tarea/{{ task.id }}/subtarea/agregar" method="post" class="add-subtask">
+          <input type="text" name="subtitulo" placeholder="Agregar subtarea">
+          <button class="btn" type="submit">Agregar</button>
+        </form>
+      </section>
+
+      <div class="detail-footer">
+        <form action="/completar/{{ task.id }}" method="post">
+          {% if task.completada %}
+            <button class="btn secondary" type="submit">Marcar como no completada</button>
+          {% else %}
+            <button class="btn primary" type="submit">Marcar como completada</button>
+          {% endif %}
+        </form>
+      </div>
+    </main>
+
+    <!-- Modal para borrar, me gusta confirmar antes de volar algo -->
+    <div class="modal" id="deleteTaskModal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>Borrar tarea</h3>
+          <button type="button" class="icon-btn close-modal" data-target="deleteTaskModal">✕</button>
+        </div>
+        <form id="deleteTaskFormModal" method="post" action="/borrar/{{ task.id }}" class="modal-form">
+          <p class="muted">¿Estás seguro de que deseas borrar esta tarea?</p>
+          <button type="submit" class="btn danger">Confirmar y borrar</button>
+          <button type="button" class="btn secondary close-modal" data-target="deleteTaskModal">Volver</button>
+        </form>
+      </div>
+    </div>
+
+    <script>
+      const deleteTaskModal = document.getElementById('deleteTaskModal');
+      const openDeleteTaskModal = document.getElementById('openDeleteTaskModal');
+      const closeButtons = document.querySelectorAll('.close-modal');
+
+      openDeleteTaskModal?.addEventListener('click', () => {
+        deleteTaskModal.classList.add('open');
+      });
+
+      closeButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.getElementById(btn.dataset.target)?.classList.remove('open');
+        });
+      });
+
+      window.addEventListener('click', e => {
+        if (e.target.classList.contains('modal')) e.target.classList.remove('open');
+      });
+
+      // Uso fetch para mandar la subtarea así no parpadea todo re feo y recarga más suave
+      (function(){
+        const addForm = document.querySelector('.add-subtask');
+        if (!addForm) return;
+        addForm.addEventListener('submit', function(e){
+          e.preventDefault();
+          const url = addForm.action;
+          const fd = new FormData(addForm);
+          fetch(url, { method: 'POST', body: fd }).then(r => {
+            if (r.redirected) {
+              window.location.href = r.url;
+              return;
+            }
+            window.location.reload();
+          }).catch(err => {
+            console.error('Error agregando subtarea', err);
+            window.location.reload();
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tareas</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <!-- Librería externa para drag and drop en móviles, me salvó la vida esto -->
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="title-row">
+        <h1>Tareas</h1>
+      </div>
+      <!-- Pestañas de las listas (Mis Tareas, Favoritas, etc) -->
+      <div class="list-tabs" id="listTabs">
+        <a href="/?lista=Favoritas" class="tab {% if selected=='Favoritas' %}active{% endif %}">★ Favoritas</a>
+        <a href="/?lista=Mis tareas" class="tab {% if selected=='Mis tareas' %}active{% endif %}">Mis tareas</a>
+        {% for l in listas %}
+          <a href="/?lista={{ l }}" class="tab {% if selected==l %}active{% endif %}">{{ l }}</a>
+        {% endfor %}
+        <button class="tab add-tab" id="openListModal">+ Nueva lista</button>
+      </div>
+    </header>
+
+    <main class="content-area">
+      <!-- Sistema de alertas de Flask para mostrar errores -->
+      {% with messages = get_flashed_messages() %}
+        {% if messages %}
+          <div class="flash">{% for m in messages %}<div>{{ m }}</div>{% endfor %}</div>
+        {% endif %}
+      {% endwith %}
+
+      <section class="task-header">
+        <div>
+          <h2>{{ selected }}</h2>
+          <p class="subtitle">Aquí ves todas tus tareas y puedes ordenarlas como prefieras.</p>
+        </div>
+        <div class="header-actions">
+          <button class="icon-btn" id="openSortMenu" title="Ordenar">⇅</button>
+          {% if selected != 'Favoritas' %}
+            <button class="icon-btn" id="openListConfig" title="Opciones de lista">⋮</button>
+          {% endif %}
+        </div>
+        {% if selected != 'Favoritas' %}
+        <!-- Menu escondido de los 3 puntitos -->
+        <div class="list-menu" id="listMenu">
+          {% if not is_special %}
+            <button type="button" class="btn secondary" data-action="rename">Cambiar nombre</button>
+            <button type="button" class="btn secondary" data-action="delete">Borrar lista</button>
+          {% endif %}
+          <button type="button" class="btn danger" data-action="clear">Borrar tareas completadas</button>
+        </div>
+        {% endif %}
+      </section>
+
+      <!-- Menú para ordenar (Bubble sort) -->
+      <div class="sort-menu" id="sortMenu">
+        <form action="/" method="get">
+          <input type="hidden" name="lista" value="{{ selected }}">
+          <label><input type="radio" name="sort" value="miorden" {% if sort_type=='miorden' %}checked{% endif %}> Mi orden</label>
+          <label><input type="radio" name="sort" value="fecha" {% if sort_type=='fecha' %}checked{% endif %}> Fecha</label>
+          <label><input type="radio" name="sort" value="fecha_limite" {% if sort_type=='fecha_limite' %}checked{% endif %}> Fecha límite</label>
+          <label><input type="radio" name="sort" value="titulo_az" {% if sort_type=='titulo_az' %}checked{% endif %}> Título A-Z</label>
+          <label><input type="radio" name="sort" value="titulo_za" {% if sort_type=='titulo_za' %}checked{% endif %}> Título Z-A</label>
+          <button class="btn secondary" type="submit">Aplicar</button>
+        </form>
+      </div>
+
+      <!-- Contenedor principal de tareas (aquí actúa SortableJS) -->
+      <div class="task-list">
+        {% if tareas %}
+          {% for t in tareas %}
+            <article class="task-card {% if t.completada %}done{% endif %}" data-id="{{ t.id }}">
+              <form action="/completar/{{ t.id }}" method="post" class="task-check">
+                <button type="submit" class="circle-btn" title="Marcar completada">{% if t.completada %}✓{% else %}○{% endif %}</button>
+              </form>
+              <!-- Iconito para arrastrar la tarea -->
+              <button class="drag-handle" aria-label="Reordenar" title="Mantén presionado para arrastrar">☰</button>
+              <div class="task-body">
+                <div class="task-title-row">
+                  <span class="task-title">{{ t.titulo }}</span>
+                </div>
+                {% if t.descripcion %}
+                  <p class="task-desc">{{ t.descripcion }}</p>
+                {% endif %}
+                <div class="task-meta">
+                  {% if t.fecha_limite %}<span class="due">Fecha límite: {{ t.fecha_limite.replace('T',' ') }}</span>{% endif %}
+                </div>
+              </div>
+              <div class="task-actions">
+                <form action="/favorito/{{ t.id }}" method="post">
+                  <button class="icon-btn" title="Favorito">{% if t.favorito %}★{% else %}☆{% endif %}</button>
+                </form>
+                <form action="/borrar/{{ t.id }}" method="post" class="delete-task-form">
+                  <button class="icon-btn danger" title="Borrar">🗑</button>
+                </form>
+              </div>
+            </article>
+          {% endfor %}
+        {% else %}
+          <div class="empty-state">
+            <p>No hay tareas en esta lista. Usa + para agregar una nueva tarea.</p>
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Tareas que ya terminamos -->
+      <section class="completed-section">
+        <button class="collapse-btn" id="toggleCompleted">Completadas ({{ completed_tasks|length }}) ▾</button>
+        <div class="completed-list collapsed" id="completedList">
+          {% for c in completed_tasks %}
+            <article class="completed-item" data-id="{{ c.id }}">
+              <div class="completed-left">●</div>
+              <div class="completed-body">
+                <div class="completed-title"> <span class="strike">{{ c.titulo }}</span></div>
+                {% if c.descripcion %}<div class="completed-desc muted">{{ c.descripcion }}</div>{% endif %}
+                <div class="completed-meta muted">Se completó: {{ c._fecha_completado_texto }}</div>
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+      </section>
+    </main>
+
+    <!-- Botón flotante -->
+    <button class="fab" id="openTaskModal" title="Nueva tarea">＋</button>
+
+    <!-- MODALES DE CREACIÓN Y EDICIÓN -->
+    
+    <div class="modal" id="taskModal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>Nueva tarea</h3>
+          <button class="icon-btn close-modal" data-target="taskModal">✕</button>
+        </div>
+        <form action="/agregar" method="post" class="modal-form">
+          <input type="hidden" name="lista" value="{{ selected }}">
+          <label>Título</label>
+          <input type="text" name="titulo" required maxlength="200" placeholder="Nombre de la tarea">
+          <!-- Iconos toggles para mostrar opciones extra -->
+          <div class="modal-tabs" role="tablist" aria-label="Opciones de tarea">
+            <button type="button" class="tab-btn" data-panel="descPanel" aria-label="Descripción">📝</button>
+            <button type="button" class="tab-btn" data-panel="duePanel" aria-label="Fecha propuesta">⏰</button>
+            <button type="button" class="tab-btn" id="favoriteToggle" aria-label="Favorito">★</button>
+          </div>
+          <div class="section desc-section hidden" id="descSection">
+            <label>Descripción</label>
+            <textarea name="descripcion" placeholder="Agregar detalles"></textarea>
+          </div>
+          <div class="section due-section hidden" id="dueSection">
+            <label>Fecha límite</label>
+            <input type="datetime-local" name="fecha_limite" id="dueInput">
+          </div>
+          <div class="section fav-section hidden" id="favSection">
+            <label class="switch"><input type="checkbox" name="favorito" id="favoritoCheckbox"><span>Marcar como favorito</span></label>
+          </div>
+          <button type="submit" class="btn primary">Guardar</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal lista -->
+    <div class="modal" id="listModal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>Nueva lista</h3>
+          <button class="icon-btn close-modal" data-target="listModal">✕</button>
+        </div>
+        <form action="/agregar_lista" method="post" class="modal-form">
+          <label>Nombre de la lista</label>
+          <input type="text" name="nombre" required maxlength="50" placeholder="Ej. Trabajo">
+          <button type="submit" class="btn primary">Crear lista</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal con pasos (Wizard) para las opciones de las listas -->
+    <div class="modal" id="configModal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 id="configModalTitle">Opciones de lista</h3>
+          <button class="icon-btn close-modal" data-target="configModal">✕</button>
+        </div>
+        <div class="wizard-step" id="wizardStep">Seleccione una opción para continuar</div>
+
+        <div class="wizard-panel hidden" id="renamePanel">
+          <form action="/renombrar_lista" method="post" class="modal-form">
+            <input type="hidden" name="old_name" value="{{ selected }}">
+            <label>Nuevo nombre de la lista</label>
+            <input type="text" name="new_name" required maxlength="50" placeholder="Nuevo nombre">
+            <button type="submit" class="btn primary">Guardar nombre</button>
+            <button type="button" class="btn secondary wizard-back" data-panel="renamePanel">Volver</button>
+          </form>
+        </div>
+
+        <div class="wizard-panel hidden" id="deletePanel">
+          <form action="/borrar_lista" method="post" class="modal-form">
+            <input type="hidden" name="nombre" value="{{ selected }}">
+            <label>Escribe el nombre de la lista para confirmar</label>
+            <input type="text" name="confirm" required maxlength="50" placeholder="{{ selected }}">
+            <button type="submit" class="btn danger">Confirmar y borrar</button>
+            <button type="button" class="btn secondary wizard-back" data-panel="deletePanel">Volver</button>
+          </form>
+        </div>
+
+        <div class="wizard-panel hidden" id="clearPanel">
+          <form action="/limpiar_lista" method="post" class="modal-form">
+            <input type="hidden" name="nombre" value="{{ selected }}">
+            <p class="muted">¿Quieres borrar todas las tareas completadas de esta lista?</p>
+            <button type="submit" class="btn danger">Confirmar y borrar</button>
+            <button type="button" class="btn secondary wizard-back" data-panel="clearPanel">Volver</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Confirmación de borrar tarea -->
+    <div class="modal" id="deleteTaskModal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>Borrar tarea</h3>
+          <button class="icon-btn close-modal" data-target="deleteTaskModal">✕</button>
+        </div>
+        <form id="deleteTaskFormModal" method="post" class="modal-form">
+          <p class="muted">¿Estás seguro de que deseas borrar esta tarea?</p>
+          <button type="submit" class="btn danger">Confirmar y borrar</button>
+          <button type="button" class="btn secondary close-modal" data-target="deleteTaskModal">Volver</button>
+        </form>
+      </div>
+    </div>
+
+    <script>
+      // Referencias al DOM
+      const openTaskModal = document.getElementById('openTaskModal');
+      const openListModal = document.getElementById('openListModal');
+      const openListConfig = document.getElementById('openListConfig');
+      const taskModal = document.getElementById('taskModal');
+      const listModal = document.getElementById('listModal');
+      const configModal = document.getElementById('configModal');
+      const closeButtons = document.querySelectorAll('.close-modal');
+      const openSort = document.getElementById('openSortMenu');
+      const sortMenu = document.getElementById('sortMenu');
+      const listMenu = document.getElementById('listMenu');
+      const listMenuButtons = document.querySelectorAll('#listMenu button');
+      const configModalTitle = document.getElementById('configModalTitle');
+      const wizardStep = document.getElementById('wizardStep');
+      const renamePanel = document.getElementById('renamePanel');
+      const deletePanel = document.getElementById('deletePanel');
+      const clearPanel = document.getElementById('clearPanel');
+      const tabButtons = document.querySelectorAll('.tab-btn');
+      const taskCards = document.querySelectorAll('.task-card');
+
+      // Utilidad para abrir/cerrar modales agregando la clase open
+      function openModal(modal) { modal?.classList.add('open'); }
+      function closeModal(modal) { modal?.classList.remove('open'); }
+      
+      openTaskModal?.addEventListener('click', () => openModal(taskModal));
+      openListModal?.addEventListener('click', () => openModal(listModal));
+      
+      // Menú de los 3 puntitos de configuración de lista
+      openListConfig?.addEventListener('click', () => {
+        listMenu?.classList.toggle('open');
+        sortMenu.classList.remove('open');
+      });
+
+      closeButtons.forEach(btn => btn.addEventListener('click', () => {
+        closeModal(document.getElementById(btn.dataset.target));
+      }));
+
+      // Cierra los menus flotantes o modales si haces click afuera
+      window.addEventListener('click', event => {
+        if (event.target.classList.contains('modal')) closeModal(event.target);
+        if (!event.target.closest('#listMenu') && !event.target.closest('#openListConfig')) {
+          listMenu?.classList.remove('open');
+        }
+      });
+
+      openSort?.addEventListener('click', () => {
+        sortMenu.classList.toggle('open');
+      });
+
+      // Lógica para los tabs dentro del modal de crear tarea
+      const descSection = document.getElementById('descSection');
+      const dueSection = document.getElementById('dueSection');
+      const favSection = document.getElementById('favSection');
+      const dueInput = document.getElementById('dueInput');
+      const favoriteToggle = document.getElementById('favoriteToggle');
+      const favoritoCheckbox = document.getElementById('favoritoCheckbox');
+
+      tabButtons.forEach(button => {
+        button.addEventListener('click', () => {
+          if (button.dataset.panel === 'descPanel') {
+            const isActive = button.classList.toggle('active');
+            if (isActive) {
+              descSection.classList.remove('hidden');
+            } else {
+              descSection.classList.add('hidden');
+            }
+            return;
+          }
+
+          if (button.dataset.panel === 'duePanel') {
+            const isActive = button.classList.toggle('active');
+            if (isActive) {
+              dueSection.classList.remove('hidden');
+              dueInput.focus(); // Hago focus para que sea mas comodo
+            } else {
+              dueSection.classList.add('hidden');
+            }
+            return;
+          }
+        });
+      });
+
+      favoriteToggle?.addEventListener('click', () => {
+        favoriteToggle.classList.toggle('selected');
+        favoritoCheckbox.checked = !favoritoCheckbox.checked;
+      });
+
+      // Lógica del "Wizard" para editar o borrar listas
+      listMenuButtons.forEach(button => {
+        button.addEventListener('click', () => {
+          const action = button.dataset.action;
+          listMenu?.classList.remove('open');
+          
+          if (action === 'rename') {
+            wizardStep.textContent = 'Cambiar nombre de la lista';
+            renamePanel.classList.remove('hidden');
+            deletePanel.classList.add('hidden');
+            clearPanel.classList.add('hidden');
+            openModal(configModal);
+            return;
+          }
+
+          if (action === 'delete') {
+            wizardStep.textContent = 'Borrar lista';
+            renamePanel.classList.add('hidden');
+            deletePanel.classList.remove('hidden');
+            clearPanel.classList.add('hidden');
+            openModal(configModal);
+            return;
+          }
+
+          if (action === 'clear') {
+            wizardStep.textContent = 'Borrar tareas completadas';
+            renamePanel.classList.add('hidden');
+            deletePanel.classList.add('hidden');
+            clearPanel.classList.remove('hidden');
+            openModal(configModal);
+            return;
+          }
+        });
+      });
+
+      // Botón "Volver" en los pasos del Wizard
+      document.querySelectorAll('.wizard-back').forEach(button => {
+        button.addEventListener('click', () => {
+          closeModal(configModal);
+          listMenu?.classList.add('open');
+        });
+      });
+
+      // Función que se manda a llamar cuando soltas una tarea al reordenarla
+      function updateTaskOrder() {
+        const taskList = document.querySelector('.task-list');
+        const ids = Array.from(taskList.querySelectorAll('.task-card')).map(card => card.dataset.id);
+        if (!ids.length) return;
+        
+        // Armo el string de IDs y pego al backend
+        const body = new URLSearchParams();
+        body.set('orden', ids.join(','));
+        fetch('/reordenar', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+          body: body.toString()
+        });
+      }
+
+      // Redirige al detalle de la tarea si haces click en la tarjeta (excepto en botones)
+      taskCards.forEach(card => {
+        card.addEventListener('click', (e) => {
+          if (!e.target.closest('button') && !e.target.closest('form') && !e.target.closest('.drag-handle')) {
+            window.location.href = `/tarea/${card.dataset.id}`;
+          }
+        });
+      });
+
+      document.querySelectorAll('.completed-item').forEach(item => {
+        item.addEventListener('click', (e) => {
+          if (!e.target.closest('button') && !e.target.closest('form')) {
+            const id = item.dataset.id;
+            if (id) window.location.href = `/tarea/${id}`;
+          }
+        });
+      });
+
+      // Instancio SortableJS, ideal para drag and drop touch-friendly
+      const elTaskList = document.querySelector('.task-list');
+      if (elTaskList) {
+        if (typeof Sortable !== 'undefined') {
+          new Sortable(elTaskList, {
+            handle: '.drag-handle',
+            animation: 150,
+            ghostClass: 'drag-over',
+            onEnd: function () {
+              updateTaskOrder(); // Grabo los cambios al server cuando suelto
+            }
+          });
+        }
+      }
+
+      // Oculta menu sort si scrolean
+      document.addEventListener('scroll', () => {
+        sortMenu.classList.remove('open');
+      });
+
+      // Acordeón de tareas completadas
+      const toggleCompleted = document.getElementById('toggleCompleted');
+      const completedList = document.getElementById('completedList');
+      function setCompletedBtn() {
+        toggleCompleted.textContent = `Completadas ({{ completed_tasks|length }}) ${completedList.classList.contains('collapsed') ? '▾' : '▴'}`;
+      }
+      
+      setCompletedBtn();
+      toggleCompleted?.addEventListener('click', () => {
+        completedList.classList.toggle('collapsed');
+        setCompletedBtn();
+      });
+
+      // Interceptar formulario de borrar tarea para inyectarlo en el modal
+      const deleteTaskModal = document.getElementById('deleteTaskModal');
+      const deleteTaskFormModal = document.getElementById('deleteTaskFormModal');
+      document.querySelectorAll('.delete-task-form').forEach(form => {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          deleteTaskFormModal.action = form.action;
+          openModal(deleteTaskModal);
+        });
+      });
+    </script>
+  </body>
+</html>
